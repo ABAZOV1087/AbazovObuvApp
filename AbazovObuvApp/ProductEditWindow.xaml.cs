@@ -1,6 +1,8 @@
-﻿using Microsoft.Win32;
-using ObuvApp;
+using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
+using System.Data.Entity;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -24,13 +26,20 @@ namespace AbazovObuvApp
             if (productId.HasValue)
             {
                 isEditMode = true;
-                currentProduct = Core.Context.Products.FirstOrDefault(p => p.ProductID == productId.Value);
-                if (currentProduct != null)
+                currentProduct = Core.Context.Products
+                    .Include(p => p.ProductStock)
+                    .FirstOrDefault(p => p.ProductID == productId.Value);
+
+                if (currentProduct == null)
                 {
-                    Title = "Редактирование товара";
-                    WindowHeaderTextBlock.Text = "Редактирование товара";
-                    FillFormFromEntity();
+                    MessageBox.Show("Выбранный товар не найден в базе данных.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Loaded += (s, e) => Close();
+                    return;
                 }
+
+                Title = "Редактирование товара";
+                WindowHeaderTextBlock.Text = "Редактирование товара";
+                FillFormFromEntity();
             }
             else
             {
@@ -41,7 +50,7 @@ namespace AbazovObuvApp
                 ProductIdPanel.Visibility = Visibility.Collapsed;
                 DiscountTextBox.Text = "0";
                 QuantityTextBox.Text = "0";
-                SetPreviewImage(GetResourcesPlaceholderPath());
+                SetPreviewImage(GetPlaceholderPath());
             }
         }
 
@@ -86,7 +95,7 @@ namespace AbazovObuvApp
             SupplierComboBox.SelectedValue = currentProduct.SupplierID;
             UnitComboBox.SelectedValue = currentProduct.UnitID;
             SizeRangeComboBox.SelectedValue = currentProduct.SizeRangeID;
-            PriceTextBox.Text = currentProduct.Price.ToString("0.00");
+            PriceTextBox.Text = currentProduct.Price.ToString("0.00", CultureInfo.InvariantCulture);
             DiscountTextBox.Text = currentProduct.Discount.ToString();
             DescriptionTextBox.Text = currentProduct.Description ?? string.Empty;
 
@@ -98,8 +107,7 @@ namespace AbazovObuvApp
             QuantityTextBox.Text = totalStock.ToString();
 
             originalPhotoFileName = currentProduct.Photo;
-            string previewPath = ResolveCurrentPhotoPath(currentProduct.Photo);
-            SetPreviewImage(previewPath);
+            SetPreviewImage(ResolveCurrentPhotoPath(currentProduct.Photo));
         }
 
         private string GetResourcesFolder()
@@ -112,7 +120,7 @@ namespace AbazovObuvApp
             return folder;
         }
 
-        private string GetResourcesPlaceholderPath()
+        private string GetPlaceholderPath()
         {
             string diskPath = Path.Combine(GetResourcesFolder(), "picture.png");
             if (File.Exists(diskPath))
@@ -134,7 +142,7 @@ namespace AbazovObuvApp
                 }
                 return "pack://application:,,,/Resources/" + trimmed;
             }
-            return GetResourcesPlaceholderPath();
+            return GetPlaceholderPath();
         }
 
         private void SetPreviewImage(string path)
@@ -142,10 +150,25 @@ namespace AbazovObuvApp
             try
             {
                 BitmapImage bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.UriSource = new Uri(path, UriKind.RelativeOrAbsolute);
-                bitmap.EndInit();
+                if (path.StartsWith("pack://", StringComparison.OrdinalIgnoreCase))
+                {
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(path, UriKind.Absolute);
+                    bitmap.EndInit();
+                }
+                else
+                {
+                    byte[] bytes = File.ReadAllBytes(path);
+                    using (MemoryStream stream = new MemoryStream(bytes))
+                    {
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = stream;
+                        bitmap.EndInit();
+                    }
+                }
+                bitmap.Freeze();
                 ProductImagePreview.Source = bitmap;
             }
             catch
@@ -167,46 +190,76 @@ namespace AbazovObuvApp
             }
         }
 
-        private string SaveResizedImageToAppFolder(string sourcePath)
+        private string SaveResizedImage(string sourcePath, out string fullSavedPath)
         {
+            byte[] bytes = File.ReadAllBytes(sourcePath);
             BitmapImage sourceBitmap = new BitmapImage();
-            sourceBitmap.BeginInit();
-            sourceBitmap.CacheOption = BitmapCacheOption.OnLoad;
-            sourceBitmap.UriSource = new Uri(sourcePath, UriKind.Absolute);
-            sourceBitmap.EndInit();
+            using (MemoryStream stream = new MemoryStream(bytes))
+            {
+                sourceBitmap.BeginInit();
+                sourceBitmap.CacheOption = BitmapCacheOption.OnLoad;
+                sourceBitmap.StreamSource = stream;
+                sourceBitmap.EndInit();
+                sourceBitmap.Freeze();
+            }
 
             double scaleX = 300.0 / sourceBitmap.PixelWidth;
             double scaleY = 200.0 / sourceBitmap.PixelHeight;
-            double scale = Math.Min(scaleX, scaleY);
+            double scale = Math.Min(1.0, Math.Min(scaleX, scaleY));
 
-            TransformedBitmap resized = new TransformedBitmap(sourceBitmap, new ScaleTransform(scale, scale));
-            PngBitmapEncoder encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(resized));
-
-            string newFileName = "product_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png";
-            string destinationPath = Path.Combine(GetResourcesFolder(), newFileName);
-
-            using (FileStream stream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write))
+            BitmapSource outputBitmap = sourceBitmap;
+            if (scale < 1.0)
             {
-                encoder.Save(stream);
+                outputBitmap = new TransformedBitmap(sourceBitmap, new ScaleTransform(scale, scale));
             }
 
-            if (isEditMode && !string.IsNullOrWhiteSpace(originalPhotoFileName) && originalPhotoFileName != "picture.png")
+            PngBitmapEncoder encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(outputBitmap));
+
+            string newFileName = "product_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png";
+            fullSavedPath = Path.Combine(GetResourcesFolder(), newFileName);
+
+            using (FileStream fileStream = new FileStream(fullSavedPath, FileMode.Create, FileAccess.Write))
             {
-                string oldFilePath = Path.Combine(GetResourcesFolder(), originalPhotoFileName.Trim());
-                if (File.Exists(oldFilePath))
-                {
-                    try
-                    {
-                        File.Delete(oldFilePath);
-                    }
-                    catch
-                    {
-                    }
-                }
+                encoder.Save(fileStream);
             }
 
             return newFileName;
+        }
+
+        private void TryDeleteOldPhoto(string oldPhotoName)
+        {
+            if (string.IsNullOrWhiteSpace(oldPhotoName))
+            {
+                return;
+            }
+
+            string trimmedName = oldPhotoName.Trim();
+            if (string.Equals(trimmedName, "picture.png", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            bool isUsedElsewhere = Core.Context.Products.Any(p => p.ProductID != currentProduct.ProductID && p.Photo == trimmedName);
+            if (isUsedElsewhere)
+            {
+                return;
+            }
+
+            string oldFilePath = Path.Combine(GetResourcesFolder(), trimmedName);
+            if (!File.Exists(oldFilePath))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Delete(oldFilePath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Данные сохранены, но старое изображение не удалось удалить: " + ex.Message, "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -216,14 +269,25 @@ namespace AbazovObuvApp
 
             if (string.IsNullOrWhiteSpace(article) || string.IsNullOrWhiteSpace(productName))
             {
-                MessageBox.Show("Заполните обязательные поля: Артикул и Наименование товара.", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Заполните обязательные поля: «Артикул» и «Наименование товара».", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            decimal price;
-            if (!decimal.TryParse(PriceTextBox.Text.Replace('.', ','), out price) || price < 0)
+            if (CategoryComboBox.SelectedValue == null ||
+                ManufacturerComboBox.SelectedValue == null ||
+                SupplierComboBox.SelectedValue == null ||
+                UnitComboBox.SelectedValue == null ||
+                SizeRangeComboBox.SelectedValue == null)
             {
-                MessageBox.Show("Цена должна быть неотрицательным числом (допускаются копейки).", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Выберите значения во всех выпадающих списках (категория, производитель, поставщик, единица измерения, размерный ряд).", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string normalizedPrice = PriceTextBox.Text.Trim().Replace(',', '.');
+            decimal price;
+            if (!decimal.TryParse(normalizedPrice, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out price) || price < 0)
+            {
+                MessageBox.Show("Цена должна быть неотрицательным числом (например: 3490.50).", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -244,9 +308,12 @@ namespace AbazovObuvApp
             bool duplicateArticle = Core.Context.Products.Any(p => p.Article == article && p.ProductID != currentProduct.ProductID);
             if (duplicateArticle)
             {
-                MessageBox.Show("Товар с таким артикулом уже существует в базе данных.", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Товар с артикулом «" + article + "» уже существует. Укажите уникальный артикул.", "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+
+            string createdPhotoFullPath = null;
+            bool photoReplaced = !string.IsNullOrEmpty(selectedSourceImagePath);
 
             try
             {
@@ -261,9 +328,9 @@ namespace AbazovObuvApp
                 currentProduct.Discount = discount;
                 currentProduct.Description = DescriptionTextBox.Text.Trim();
 
-                if (!string.IsNullOrEmpty(selectedSourceImagePath))
+                if (photoReplaced)
                 {
-                    currentProduct.Photo = SaveResizedImageToAppFolder(selectedSourceImagePath);
+                    currentProduct.Photo = SaveResizedImage(selectedSourceImagePath, out createdPhotoFullPath);
                 }
 
                 if (!isEditMode)
@@ -271,35 +338,60 @@ namespace AbazovObuvApp
                     Core.Context.Products.Add(currentProduct);
                     Core.Context.SaveChanges();
 
-                    ProductStock stock = new ProductStock();
-                    stock.ProductID = currentProduct.ProductID;
-                    stock.SizeValue = 40;
-                    stock.Quantity = quantity;
-                    Core.Context.ProductStock.Add(stock);
+                    ProductStock newStock = new ProductStock();
+                    newStock.ProductID = currentProduct.ProductID;
+                    newStock.SizeValue = 40;
+                    newStock.Quantity = quantity;
+                    Core.Context.ProductStock.Add(newStock);
                 }
                 else
                 {
-                    ProductStock firstStock = Core.Context.ProductStock.FirstOrDefault(s => s.ProductID == currentProduct.ProductID);
-                    if (firstStock != null)
+                    List<ProductStock> stockRows = Core.Context.ProductStock
+                        .Where(s => s.ProductID == currentProduct.ProductID)
+                        .OrderBy(s => s.SizeValue)
+                        .ToList();
+
+                    if (stockRows.Count > 0)
                     {
-                        firstStock.Quantity = quantity;
+                        stockRows[0].Quantity = quantity;
+                        for (int i = 1; i < stockRows.Count; i++)
+                        {
+                            stockRows[i].Quantity = 0;
+                        }
                     }
                     else
                     {
-                        ProductStock stock = new ProductStock();
-                        stock.ProductID = currentProduct.ProductID;
-                        stock.SizeValue = 40;
-                        stock.Quantity = quantity;
-                        Core.Context.ProductStock.Add(stock);
+                        ProductStock newStock = new ProductStock();
+                        newStock.ProductID = currentProduct.ProductID;
+                        newStock.SizeValue = 40;
+                        newStock.Quantity = quantity;
+                        Core.Context.ProductStock.Add(newStock);
                     }
                 }
 
                 Core.Context.SaveChanges();
+
+                if (isEditMode && photoReplaced)
+                {
+                    TryDeleteOldPhoto(originalPhotoFileName);
+                }
+
                 DialogResult = true;
                 Close();
             }
             catch (Exception ex)
             {
+                if (!string.IsNullOrEmpty(createdPhotoFullPath) && File.Exists(createdPhotoFullPath))
+                {
+                    try
+                    {
+                        File.Delete(createdPhotoFullPath);
+                    }
+                    catch
+                    {
+                    }
+                }
+
                 MessageBox.Show("Ошибка сохранения товара: " + ex.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
