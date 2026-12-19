@@ -1,0 +1,21 @@
+﻿<Page x:Class="AbazovObuvApp.ClientProductsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Title="Список товаров (Клиент)">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#7FFF00" Padding="10" Margin="0,0,0,10" CornerRadius="4">
+            <TextBlock Text="Режим просмотра: Авторизированный клиент" FontWeight="Bold"/>
+        </Border>
+
+        <ListView x:Name="ProductsListView"
+                  Grid.Row="1"
+                  ItemTemplate="{StaticResource ProductCardTemplate}"
+                  HorizontalContentAlignment="Stretch"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </Grid>
+</Page>

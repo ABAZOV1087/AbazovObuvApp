@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="3.0" xmlns:edmx="http://schemas.microsoft.com/ado/2009/11/edmx">
+ <!-- EF Designer content (DO NOT EDIT MANUALLY BELOW HERE) -->
+  <edmx:Designer xmlns="http://schemas.microsoft.com/ado/2009/11/edmx">
+    <!-- Diagram content (shape and connector positions) -->
+    <edmx:Diagrams>
+      <Diagram DiagramId="fe16cb7f6b2b4a129898d86e76b3bcfe" Name="Diagram1">
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Categories" Width="1.5" PointX="0.75" PointY="2.75" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Manufacturers" Width="1.5" PointX="0.75" PointY="5.875" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.OrderItems" Width="1.5" PointX="5.25" PointY="2.375" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Orders" Width="1.5" PointX="3" PointY="17.5" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.OrderStatuses" Width="1.5" PointX="0.75" PointY="15.375" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.PickupPoints" Width="1.5" PointX="0.75" PointY="17.75" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Products" Width="1.5" PointX="3" PointY="1.125" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.ProductStock" Width="1.5" PointX="5.25" PointY="5.5" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Roles" Width="1.5" PointX="1.5" PointY="23.625" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.SizeRanges" Width="1.5" PointX="0.75" PointY="8.25" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Suppliers" Width="1.5" PointX="0.75" PointY="10.5" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.sysdiagrams" Width="1.5" PointX="7.75" PointY="0.75" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Units" Width="1.5" PointX="0.75" PointY="12.875" IsExpanded="true" />
+        <EntityTypeShape EntityType="AbazovObuvDBModel.Users" Width="1.5" PointX="0.75" PointY="20.125" IsExpanded="true" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Products_Categories" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Products_Manufacturers" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_OrderItems_Orders" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_OrderItems_Products" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Orders_OrderStatuses" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Orders_PickupPoints" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Orders_Users" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Products_SizeRanges" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Products_Suppliers" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Products_Units" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_ProductStock_Products" ManuallyRouted="false" />
+        <AssociationConnector Association="AbazovObuvDBModel.FK_Users_Roles" ManuallyRouted="false" />
+      </Diagram>
+    </edmx:Diagrams>
+  </edmx:Designer>
+</edmx:Edmx>

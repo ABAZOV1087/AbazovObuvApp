@@ -1,0 +1,58 @@
+﻿<Page x:Class="AbazovObuvApp.ManagerProductsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Title="Список товаров (Менеджер)">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#7FFF00" Padding="10" Margin="0,0,0,10" CornerRadius="4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="Поиск:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="SearchTextBox"
+                             Width="210"
+                             Height="30"
+                             Margin="0,0,12,0"
+                             TextChanged="FilterControl_Changed"/>
+
+                    <TextBlock Text="Поставщик:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="SupplierFilterComboBox"
+                              Width="170"
+                              Height="30"
+                              Margin="0,0,12,0"
+                              SelectionChanged="FilterControl_Changed"/>
+
+                    <TextBlock Text="Сортировка:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="SortComboBox"
+                              Width="185"
+                              Height="30"
+                              SelectionChanged="FilterControl_Changed">
+                        <ComboBoxItem Content="По умолчанию" IsSelected="True"/>
+                        <ComboBoxItem Content="По возрастанию остатка"/>
+                        <ComboBoxItem Content="По убыванию остатка"/>
+                    </ComboBox>
+                </WrapPanel>
+
+                <Button x:Name="OrdersButton"
+                        Grid.Column="1"
+                        Content="Заказы"
+                        Margin="10,0,0,0"
+                        Click="OrdersButton_Click"/>
+            </Grid>
+        </Border>
+
+        <ListView x:Name="ProductsListView"
+                  Grid.Row="1"
+                  ItemTemplate="{StaticResource ProductCardTemplate}"
+                  HorizontalContentAlignment="Stretch"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </Grid>
+</Page>
