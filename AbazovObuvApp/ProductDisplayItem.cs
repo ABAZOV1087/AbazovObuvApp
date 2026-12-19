@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace AbazovObuvApp
 {
@@ -17,6 +18,8 @@ namespace AbazovObuvApp
         public string DescriptionText { get; set; }
 
         public string ManufacturerText { get; set; }
+
+        public string SupplierName { get; set; }
 
         public string SupplierText { get; set; }
 
@@ -42,7 +45,11 @@ namespace AbazovObuvApp
 
         public string DiscountText { get; set; }
 
-        public string ImagePath { get; set; }
+        public string PhotoFileName { get; set; }
+
+        public ImageSource ProductImage { get; set; }
+
+        public string SearchIndex { get; set; }
 
         public Brush RowBackground { get; set; }
 
@@ -50,18 +57,21 @@ namespace AbazovObuvApp
         {
             ProductDisplayItem item = new ProductDisplayItem();
             item.ProductId = product.ProductID;
-            item.Article = product.Article;
+            item.Article = product.Article ?? string.Empty;
 
             string categoryName = product.Categories != null ? product.Categories.CategoryName : string.Empty;
-            item.CategoryAndName = categoryName + " | " + product.ProductName;
+            string productName = product.ProductName ?? string.Empty;
+            item.CategoryAndName = categoryName + " | " + productName;
 
-            string description = string.IsNullOrWhiteSpace(product.Description) ? "Описание отсутствует" : product.Description;
+            string rawDescription = product.Description ?? string.Empty;
+            string description = string.IsNullOrWhiteSpace(rawDescription) ? "Описание отсутствует" : rawDescription;
             item.DescriptionText = "Описание товара: " + description;
 
             string manufacturer = product.Manufacturers != null ? product.Manufacturers.ManufacturerName : string.Empty;
             item.ManufacturerText = "Производитель: " + manufacturer;
 
             string supplier = product.Suppliers != null ? product.Suppliers.SupplierName : string.Empty;
+            item.SupplierName = supplier;
             item.SupplierText = "Поставщик: " + supplier;
 
             item.BasePrice = product.Price;
@@ -97,32 +107,99 @@ namespace AbazovObuvApp
             item.StockText = "Количество на складе: " + stockSum.ToString();
             item.DiscountText = product.Discount.ToString() + "%";
 
-            item.ImagePath = ResolvePhotoPath(product.Photo);
+            item.PhotoFileName = product.Photo;
+            item.ProductImage = LoadImageWithoutLock(product.Photo);
             item.RowBackground = ResolveRowBackground(stockSum, product.Discount);
+
+            string[] searchParts = new string[]
+            {
+                item.Article,
+                categoryName,
+                productName,
+                rawDescription,
+                manufacturer,
+                supplier,
+                unitName
+            };
+            item.SearchIndex = string.Join(" ", searchParts).ToLowerInvariant();
 
             return item;
         }
 
-        private static string ResolvePhotoPath(string photoFileName)
+        private static ImageSource LoadImageWithoutLock(string photoFileName)
         {
+            string resourcesDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources");
+
             if (!string.IsNullOrWhiteSpace(photoFileName))
             {
                 string trimmedName = photoFileName.Trim();
-                string diskPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", trimmedName);
-                if (File.Exists(diskPath))
+                string diskPath = Path.Combine(resourcesDir, trimmedName);
+                ImageSource diskImage = TryLoadFromDisk(diskPath);
+                if (diskImage != null)
                 {
-                    return diskPath;
+                    return diskImage;
                 }
-                return "/Resources/" + trimmedName;
+
+                ImageSource packImage = TryLoadFromPack("pack://application:,,,/Resources/" + trimmedName);
+                if (packImage != null)
+                {
+                    return packImage;
+                }
             }
 
-            string placeholderPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "picture.png");
-            if (File.Exists(placeholderPath))
+            string placeholderDiskPath = Path.Combine(resourcesDir, "picture.png");
+            ImageSource placeholderDisk = TryLoadFromDisk(placeholderDiskPath);
+            if (placeholderDisk != null)
             {
-                return placeholderPath;
+                return placeholderDisk;
             }
 
-            return "/Resources/picture.png";
+            return TryLoadFromPack("pack://application:,,,/Resources/picture.png");
+        }
+
+        private static ImageSource TryLoadFromDisk(string path)
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                using (MemoryStream stream = new MemoryStream(bytes))
+                {
+                    BitmapImage bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = stream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    return bitmap;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static ImageSource TryLoadFromPack(string packUri)
+        {
+            try
+            {
+                BitmapImage bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(packUri, UriKind.Absolute);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static Brush ResolveRowBackground(int totalQuantity, int discountPercent)
