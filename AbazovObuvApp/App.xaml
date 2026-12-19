@@ -60,7 +60,7 @@
                     Width="136"
                     Height="116"
                     VerticalAlignment="Center">
-                        <Image Source="{Binding ImagePath}" Stretch="Uniform" Margin="4"/>
+                        <Image Source="{Binding ProductImage}" Stretch="Uniform" Margin="4"/>
                     </Border>
 
                     <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
