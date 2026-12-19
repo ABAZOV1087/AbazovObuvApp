@@ -1,6 +1,7 @@
-﻿using ObuvApp;
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,7 +35,7 @@ namespace AbazovObuvApp
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось загрузить список поставщиков: " + ex.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Не удалось загрузить список поставщиков: " + ex.Message + "\nПроверьте подключение к базе данных.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -42,19 +43,26 @@ namespace AbazovObuvApp
         {
             try
             {
-                List<Products> products = Core.Context.Products.ToList();
+                List<Products> products = Core.Context.Products
+                    .Include(p => p.Categories)
+                    .Include(p => p.Manufacturers)
+                    .Include(p => p.Suppliers)
+                    .Include(p => p.Units)
+                    .Include(p => p.ProductStock)
+                    .ToList();
+
                 allProducts = products.Select(p => ProductDisplayItem.FromEntity(p)).ToList();
                 ApplyFilters();
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось загрузить список товаров: " + ex.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Не удалось загрузить список товаров: " + ex.Message + "\nПроверьте подключение к базе данных.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         private void FilterControl_Changed(object sender, RoutedEventArgs e)
         {
-            if (ProductsListView == null || allProducts == null)
+            if (ProductsListView == null || SupplierFilterComboBox == null || SortComboBox == null || SearchTextBox == null || allProducts == null)
             {
                 return;
             }
@@ -69,19 +77,14 @@ namespace AbazovObuvApp
             string selectedSupplier = SupplierFilterComboBox.SelectedItem as string;
             if (!string.IsNullOrEmpty(selectedSupplier) && selectedSupplier != "Все поставщики")
             {
-                filtered = filtered.Where(item => item.SupplierText == "Поставщик: " + selectedSupplier);
+                filtered = filtered.Where(item => item.SupplierName == selectedSupplier);
             }
 
-            string searchQuery = SearchTextBox.Text.Trim().ToLower();
+            string searchQuery = SearchTextBox.Text.Trim().ToLowerInvariant();
             if (!string.IsNullOrEmpty(searchQuery))
             {
-                filtered = filtered.Where(item =>
-                    (item.Article ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.CategoryAndName ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.DescriptionText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.ManufacturerText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.SupplierText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.UnitText ?? string.Empty).ToLower().Contains(searchQuery));
+                string[] searchTerms = searchQuery.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                filtered = filtered.Where(item => searchTerms.All(term => item.SearchIndex.Contains(term)));
             }
 
             int sortIndex = SortComboBox.SelectedIndex;
@@ -107,9 +110,13 @@ namespace AbazovObuvApp
             }
         }
 
-
         private void ProductsListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            if (e.ChangedButton != MouseButton.Left)
+            {
+                return;
+            }
+
             ProductDisplayItem selected = ProductsListView.SelectedItem as ProductDisplayItem;
             if (selected == null)
             {
@@ -124,25 +131,24 @@ namespace AbazovObuvApp
             }
         }
 
-
         private void DeleteProductButton_Click(object sender, RoutedEventArgs e)
         {
             ProductDisplayItem selected = ProductsListView.SelectedItem as ProductDisplayItem;
             if (selected == null)
             {
-                MessageBox.Show("Выберите товар в списке для удаления.", "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Выберите товар в списке, затем повторно нажмите «Удалить товар».", "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             bool isUsedInOrder = Core.Context.OrderItems.Any(oi => oi.ProductID == selected.ProductId);
             if (isUsedInOrder)
             {
-                MessageBox.Show("Невозможно удалить товар, так как он присутствует в одном или нескольких заказах.", "Запрещено", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Товар «" + selected.CategoryAndName + "» нельзя удалить, так как он присутствует в заказах.\nСначала удалите товар из соответствующих заказов.", "Удаление запрещено", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
             MessageBoxResult confirm = MessageBox.Show(
-                "Вы уверены, что хотите удалить товар «" + selected.CategoryAndName + "» (артикул " + selected.Article + ")?",
+                "Удалить товар «" + selected.CategoryAndName + "» (артикул " + selected.Article + ")?\nОперация необратима.",
                 "Подтверждение удаления",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -154,14 +160,25 @@ namespace AbazovObuvApp
 
             try
             {
-                Products entity = Core.Context.Products.FirstOrDefault(p => p.ProductID == selected.ProductId);
-                if (entity != null)
+                Products entity = Core.Context.Products
+                    .Include(p => p.ProductStock)
+                    .FirstOrDefault(p => p.ProductID == selected.ProductId);
+
+                if (entity == null)
                 {
-                    Core.Context.Products.Remove(entity);
-                    Core.Context.SaveChanges();
+                    MessageBox.Show("Товар не найден в базе данных. Список будет обновлён.", "Информация", MessageBoxButton.OK, MessageBoxImage.Information);
                     LoadProducts();
-                    MessageBox.Show("Товар успешно удалён.", "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
                 }
+
+                string photoToDelete = entity.Photo;
+                Core.Context.ProductStock.RemoveRange(entity.ProductStock.ToList());
+                Core.Context.Products.Remove(entity);
+                Core.Context.SaveChanges();
+
+                TryDeleteUnusedPhoto(photoToDelete);
+                LoadProducts();
+                MessageBox.Show("Товар успешно удалён.", "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -169,10 +186,44 @@ namespace AbazovObuvApp
             }
         }
 
+        private void TryDeleteUnusedPhoto(string photoFileName)
+        {
+            if (string.IsNullOrWhiteSpace(photoFileName))
+            {
+                return;
+            }
+
+            string trimmedName = photoFileName.Trim();
+            if (string.Equals(trimmedName, "picture.png", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            bool isUsedElsewhere = Core.Context.Products.Any(p => p.Photo == trimmedName);
+            if (isUsedElsewhere)
+            {
+                return;
+            }
+
+            string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", trimmedName);
+            if (!File.Exists(filePath))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Delete(filePath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Товар удалён, но файл изображения не удалось удалить: " + ex.Message, "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private void OrdersManageButton_Click(object sender, RoutedEventArgs e)
         {
             Core.MainFrame.Navigate(new OrdersPage());
         }
-
     }
 }
