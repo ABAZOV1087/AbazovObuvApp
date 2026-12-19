@@ -1,10 +1,10 @@
-﻿<Window x:Class="AbazovObuvApp.OrderEditWindow"
+<Window x:Class="AbazovObuvApp.OrderEditWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Добавление заказа"
         Icon="/Resources/Icon.ico"
-        Height="470"
-        Width="560"
+        Height="560"
+        Width="660"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="#FFFFFF">
@@ -22,44 +22,97 @@
                        FontWeight="Bold"/>
         </Border>
 
-        <StackPanel Grid.Row="1">
-            <TextBlock Text="Артикул заказа (формат: А112Т4, 2, F635R4, 1):" FontWeight="Bold"/>
-            <TextBox x:Name="OrderArticleTextBox" Height="32" Margin="0,2,0,10"/>
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-            <TextBlock Text="Статус заказа:" FontWeight="Bold"/>
-            <ComboBox x:Name="StatusComboBox"
-                      DisplayMemberPath="StatusName"
-                      SelectedValuePath="StatusID"
-                      Height="32"
-                      Margin="0,2,0,10"/>
+            <TextBlock Grid.Row="0" Text="Артикулы и количество товаров в заказе:" FontWeight="Bold" Margin="0,0,0,4"/>
 
-            <TextBlock Text="Адрес пункта выдачи:" FontWeight="Bold"/>
-            <ComboBox x:Name="PickupPointComboBox"
-                      DisplayMemberPath="Address"
-                      SelectedValuePath="PickupPointID"
-                      Height="32"
-                      Margin="0,2,0,10"/>
-
-            <Grid Margin="0,0,0,10">
+            <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="70"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="Дата заказа:" FontWeight="Bold"/>
-                    <DatePicker x:Name="OrderDatePicker" Height="32" Margin="0,2,0,0"/>
-                </StackPanel>
+                <ComboBox x:Name="ProductComboBox"
+                          Grid.Column="0"
+                          DisplayMemberPath="DisplayText"
+                          SelectedValuePath="ProductId"
+                          Height="32"
+                          Margin="0,0,8,0"/>
 
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="Дата выдачи (доставки):" FontWeight="Bold"/>
-                    <DatePicker x:Name="DeliveryDatePicker" Height="32" Margin="0,2,0,0"/>
-                </StackPanel>
+                <TextBox x:Name="ItemQuantityTextBox"
+                         Grid.Column="1"
+                         Text="1"
+                         Height="32"
+                         Margin="0,0,8,0"/>
+
+                <Button x:Name="AddItemButton"
+                        Grid.Column="2"
+                        Content="Добавить"
+                        Height="32"
+                        Click="AddItemButton_Click"/>
             </Grid>
-        </StackPanel>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <ListView x:Name="OrderItemsListView" Grid.Row="2" Margin="0,0,0,8">
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="Артикул" DisplayMemberBinding="{Binding Article}" Width="120"/>
+                        <GridViewColumn Header="Наименование" DisplayMemberBinding="{Binding ProductName}" Width="350"/>
+                        <GridViewColumn Header="Кол-во" DisplayMemberBinding="{Binding Quantity}" Width="90"/>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+
+            <Button x:Name="RemoveItemButton"
+                    Grid.Row="3"
+                    Content="Удалить выбранную позицию"
+                    HorizontalAlignment="Left"
+                    Margin="0,0,0,12"
+                    Click="RemoveItemButton_Click"/>
+
+            <StackPanel Grid.Row="4">
+                <TextBlock Text="Статус заказа:" FontWeight="Bold"/>
+                <ComboBox x:Name="StatusComboBox"
+                          DisplayMemberPath="StatusName"
+                          SelectedValuePath="StatusID"
+                          Height="32"
+                          Margin="0,2,0,10"/>
+
+                <TextBlock Text="Адрес пункта выдачи:" FontWeight="Bold"/>
+                <ComboBox x:Name="PickupPointComboBox"
+                          DisplayMemberPath="Address"
+                          SelectedValuePath="PickupPointID"
+                          Height="32"
+                          Margin="0,2,0,10"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Дата заказа:" FontWeight="Bold"/>
+                        <DatePicker x:Name="OrderDatePicker" Height="32" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Дата выдачи (доставки):" FontWeight="Bold"/>
+                        <DatePicker x:Name="DeliveryDatePicker" Height="32" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button x:Name="SaveButton" Content="Сохранить" FontWeight="Bold" Margin="0,0,10,0" Click="SaveButton_Click"/>
             <Button x:Name="BackButton" Content="Назад" Background="#FFFFFF" Click="BackButton_Click"/>
         </StackPanel>
