@@ -1,6 +1,6 @@
-﻿using ObuvApp;
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,7 +31,13 @@ namespace AbazovObuvApp
         {
             try
             {
-                List<Orders> orders = Core.Context.Orders.OrderByDescending(o => o.OrderID).ToList();
+                List<Orders> orders = Core.Context.Orders
+                    .Include(o => o.OrderItems.Select(oi => oi.Products))
+                    .Include(o => o.OrderStatuses)
+                    .Include(o => o.PickupPoints)
+                    .OrderByDescending(o => o.OrderID)
+                    .ToList();
+
                 List<OrderDisplayItem> displayItems = orders.Select(o => OrderDisplayItem.FromEntity(o)).ToList();
                 OrdersListView.ItemsSource = displayItems;
             }
@@ -58,7 +64,7 @@ namespace AbazovObuvApp
 
         private void OrdersListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (!isAdmin)
+            if (!isAdmin || e.ChangedButton != MouseButton.Left)
             {
                 return;
             }
@@ -87,12 +93,12 @@ namespace AbazovObuvApp
             OrderDisplayItem selected = OrdersListView.SelectedItem as OrderDisplayItem;
             if (selected == null)
             {
-                MessageBox.Show("Выберите заказ в списке для удаления.", "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Выберите заказ в списке, затем повторно нажмите «Удалить заказ».", "Предупреждение", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             MessageBoxResult confirm = MessageBox.Show(
-                "Вы уверены, что хотите удалить заказ №" + selected.OrderId + "?",
+                "Удалить заказ №" + selected.OrderId + "?\nВсе позиции заказа также будут удалены.",
                 "Подтверждение удаления",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -104,9 +110,13 @@ namespace AbazovObuvApp
 
             try
             {
-                Orders entity = Core.Context.Orders.FirstOrDefault(o => o.OrderID == selected.OrderId);
+                Orders entity = Core.Context.Orders
+                    .Include(o => o.OrderItems)
+                    .FirstOrDefault(o => o.OrderID == selected.OrderId);
+
                 if (entity != null)
                 {
+                    Core.Context.OrderItems.RemoveRange(entity.OrderItems.ToList());
                     Core.Context.Orders.Remove(entity);
                     Core.Context.SaveChanges();
                     LoadOrders();
