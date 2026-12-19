@@ -1,6 +1,6 @@
-﻿using ObuvApp;
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,7 +33,7 @@ namespace AbazovObuvApp
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось загрузить список поставщиков: " + ex.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Не удалось загрузить список поставщиков: " + ex.Message + "\nПроверьте подключение к базе данных.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -41,19 +41,26 @@ namespace AbazovObuvApp
         {
             try
             {
-                List<Products> products = Core.Context.Products.ToList();
+                List<Products> products = Core.Context.Products
+                    .Include(p => p.Categories)
+                    .Include(p => p.Manufacturers)
+                    .Include(p => p.Suppliers)
+                    .Include(p => p.Units)
+                    .Include(p => p.ProductStock)
+                    .ToList();
+
                 allProducts = products.Select(p => ProductDisplayItem.FromEntity(p)).ToList();
                 ApplyFilters();
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось загрузить список товаров: " + ex.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Не удалось загрузить список товаров: " + ex.Message + "\nПроверьте подключение к базе данных.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         private void FilterControl_Changed(object sender, RoutedEventArgs e)
         {
-            if (ProductsListView == null || allProducts == null)
+            if (ProductsListView == null || SupplierFilterComboBox == null || SortComboBox == null || SearchTextBox == null || allProducts == null)
             {
                 return;
             }
@@ -68,19 +75,14 @@ namespace AbazovObuvApp
             string selectedSupplier = SupplierFilterComboBox.SelectedItem as string;
             if (!string.IsNullOrEmpty(selectedSupplier) && selectedSupplier != "Все поставщики")
             {
-                filtered = filtered.Where(item => item.SupplierText == "Поставщик: " + selectedSupplier);
+                filtered = filtered.Where(item => item.SupplierName == selectedSupplier);
             }
 
-            string searchQuery = SearchTextBox.Text.Trim().ToLower();
+            string searchQuery = SearchTextBox.Text.Trim().ToLowerInvariant();
             if (!string.IsNullOrEmpty(searchQuery))
             {
-                filtered = filtered.Where(item =>
-                    (item.Article ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.CategoryAndName ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.DescriptionText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.ManufacturerText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.SupplierText ?? string.Empty).ToLower().Contains(searchQuery) ||
-                    (item.UnitText ?? string.Empty).ToLower().Contains(searchQuery));
+                string[] searchTerms = searchQuery.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                filtered = filtered.Where(item => searchTerms.All(term => item.SearchIndex.Contains(term)));
             }
 
             int sortIndex = SortComboBox.SelectedIndex;
@@ -100,6 +102,5 @@ namespace AbazovObuvApp
         {
             Core.MainFrame.Navigate(new OrdersPage());
         }
-
     }
 }
